@@ -16,16 +16,9 @@ module.exports = (client) => {
                     audioResource = createAudioResource('./assets/batarke_baigias.mp3');
                 }
 
-                if (!voiceConnection || voiceConnection.status === VoiceConnectionStatus.Disconnected) {
-                    voiceConnection = joinVoiceChannel({
-                        channelId: newState.channel.id,
-                        guildId: newState.guild.id,
-                        adapterCreator: newState.guild.voiceAdapterCreator,
-                    });
-                    voiceConnection = await entersState(voiceConnection, VoiceConnectionStatus.Ready, 10_000);
-                }
+                voiceConnection = await globalVoiceConnection.connect(newState.channel);
 
-                if (voiceConnection.status === VoiceConnectionStatus.Ready) {
+                if (voiceConnection.state.status === VoiceConnectionStatus.Ready) {
                     voiceConnection.subscribe(audioPlayer);
                     audioPlayer.play(audioResource);
                     globalVoiceConnection.setVoiceConnection(voiceConnection);
@@ -51,15 +44,9 @@ module.exports = (client) => {
                     // });
                 }
             } catch (e) {
-                if (voiceConnection) {
-                    if (voiceConnection.state.status !== VoiceConnectionStatus.Destroyed) {
-                        voiceConnection.disconnect();
-                    }
-                }
-                audioPlayer.stop();
+                globalVoiceConnection.leave(newState.guild.id);
                 console.log(e);
                 console.log("Something whent wrong");
-                globalVoiceConnection.checkActivity();
             }
         }
     });

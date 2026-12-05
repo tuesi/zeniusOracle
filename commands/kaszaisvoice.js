@@ -205,15 +205,8 @@ module.exports = {
                 audioResources.push(audioResource);
             }
 
-            if (!voiceConnection || voiceConnection.status === VoiceConnectionStatus.Disconnected) {
-                voiceConnection = joinVoiceChannel({
-                    channelId: interaction.member.voice.channelId,
-                    guildId: interaction.guildId,
-                    adapterCreator: interaction.guild.voiceAdapterCreator,
-                });
-                voiceConnection = await entersState(voiceConnection, VoiceConnectionStatus.Ready, 5_000);
-            }
-            if (voiceConnection.status === VoiceConnectionStatus.Ready) {
+            voiceConnection = await globalVoiceConnection.connect(interaction.member.voice.channel);
+            if (voiceConnection.state.status === VoiceConnectionStatus.Ready) {
                 voiceConnection.subscribe(audioPlayer);
                 globalVoiceConnection.setVoiceConnection(voiceConnection);
                 globalVoiceConnection.updateLastInteractionTime();

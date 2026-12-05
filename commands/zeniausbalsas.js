@@ -60,15 +60,8 @@ module.exports = {
             const audioStream = await tts.getVoiceStream(text, { lang: language });
             const audioResource = createAudioResource(audioStream, { inputType: StreamType.Arbitrary, inlineVolume: true });
 
-            if (!voiceConnection || voiceConnection.status === VoiceConnectionStatus.Disconnected) {
-                voiceConnection = joinVoiceChannel({
-                    channelId: interaction.member.voice.channelId,
-                    guildId: interaction.guildId,
-                    adapterCreator: interaction.guild.voiceAdapterCreator,
-                });
-                voiceConnection = await entersState(voiceConnection, VoiceConnectionStatus.Ready, 10_000);
-            }
-            if (voiceConnection.status === VoiceConnectionStatus.Ready) {
+            voiceConnection = await globalVoiceConnection.connect(interaction.member.voice.channel);
+            if (voiceConnection.state.status === VoiceConnectionStatus.Ready) {
                 voiceConnection.subscribe(audioPlayer);
                 globalVoiceConnection.setVoiceConnection(voiceConnection);
                 globalVoiceConnection.updateLastInteractionTime();
@@ -84,8 +77,7 @@ module.exports = {
         } catch (e) {
             console.log(e);
             console.log("Something whent wrong");
-            voiceConnection.disconnect();
-            audioPlayer.stop();
+            globalVoiceConnection.leave(interaction.guildId);
         }
     }
 }

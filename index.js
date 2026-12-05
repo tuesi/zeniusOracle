@@ -86,6 +86,7 @@ client.on('interactionCreate', async interaction => {
 
 cronStart();
 playAudioOnJoin(client);
+require('./utils/voiceConnection').leaveWhenChannelEmpty(client);
 
 
 client.login(process.env.DISCORD_KEY);
