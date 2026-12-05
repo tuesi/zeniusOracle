@@ -1,6 +1,5 @@
 [build]
-nixpacksVersion = "1.15.0"
-builder = "NIXPACKS"
+builder = "RAILPACK"
 
 [deploy]
 numReplicas = 1
