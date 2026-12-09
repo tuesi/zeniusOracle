@@ -11,6 +11,7 @@ const { cronStart } = require('./games/game_select');
 var app = express();
 require('dotenv').config();
 const playAudioOnJoin = require('./misc/play_audio_on_join');
+const kiausiniuLikerisAnnouncer = require('./kiausiniuLikeris/announcer');
 
 // app.use(cors({origin: '*'}));
 
@@ -86,6 +87,7 @@ client.on('interactionCreate', async interaction => {
 
 cronStart();
 playAudioOnJoin(client);
+kiausiniuLikerisAnnouncer(client);
 require('./utils/voiceConnection').leaveWhenChannelEmpty(client);
 
 
