@@ -3,7 +3,7 @@
 
 /** One name per rank, same order as RANK_THRESHOLDS */
 const RANK_NAMES = [
-    'Pirmokas',
+    'Grumbolas',
     'Stiklinės Uostytojas',
     'Lašelio Ragautojas',
     'Šaukštelio Gėrėjas',
