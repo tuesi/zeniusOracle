@@ -14,6 +14,8 @@ const GAME_DB = 'eggnog';
 const PLAYERS = 'players';
 /** Channels whose name starts with this, so "kiausiniu-likeris🥚" matches too */
 const CHANNEL_PREFIX = 'kiausiniu-likeris';
+/** A test channel gets the same news */
+const TEST_CHANNEL = 'egg-test';
 const POLL_MS = 60 * 1000;
 /** Two players close at the top could swap the lead every minute: announce a new leader at most this often */
 const LEADER_COOLDOWN_MS = 10 * 60 * 1000;
@@ -60,7 +62,7 @@ module.exports = (client) => {
     }
 
     async function announceIn(guild) {
-        const channel = guild.channels.cache.find((c) => c.type === ChannelType.GuildText && c.name.startsWith(CHANNEL_PREFIX));
+        const channel = guild.channels.cache.find((c) => c.type === ChannelType.GuildText && (c.name.startsWith(CHANNEL_PREFIX) || c.name === TEST_CHANNEL));
         if (!channel) return;
 
         if (!membersLoaded.has(guild.id)) {
