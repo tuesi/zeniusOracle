@@ -70,7 +70,7 @@ module.exports = (client) => {
         const memberIds = guild.members.cache.filter((m) => !m.user.bot).map((m) => m.id);
         const players = await game.db
             .collection(PLAYERS)
-            .find({ _id: { $in: memberIds } }, { projection: { total: 1, bestRank: 1, atgimimoTotal: 1 } })
+            .find({ _id: { $in: memberIds } }, { projection: { total: 1, bestRank: 1 } })
             .toArray();
 
         let state = await AnnouncerState.findOne({ guildId: guild.id });
