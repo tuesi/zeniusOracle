@@ -89,6 +89,12 @@ module.exports = (client) => {
             } else if (rank > seen) {
                 rankUps.push({ userId: p._id, rank });
                 state.ranks.set(p._id, rank);
+            } else if (rank < seen) {
+                // The game's best rank never goes down, so a higher remembered one is stale: an older version of
+                // this bot worked ranks out from the total with lower thresholds. Without this, every rank up to
+                // the remembered one would pass without a word.
+                console.log(`Kiaušinių likeris: ${p._id} remembered at rank ${seen}, the game says ${rank}; corrected`);
+                state.ranks.set(p._id, rank);
             }
         }
 
