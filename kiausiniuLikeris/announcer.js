@@ -38,6 +38,8 @@ module.exports = (client) => {
 
     /** Servers whose full member list was loaded once; the cache is kept up to date by Discord events after that */
     const membersLoaded = new Set();
+    /** Servers already described in the log since this start */
+    const logged = new Set();
     let running = false;
 
     async function poll() {
@@ -77,6 +79,13 @@ module.exports = (client) => {
         // The first look at a server only remembers where everyone is, or it would announce all of it at once
         const firstLook = !state;
         if (firstLook) state = new AnnouncerState({ guildId: guild.id });
+
+        // Once per start: what the bot sees and remembers for each player, to check against the game
+        if (!logged.has(guild.id)) {
+            logged.add(guild.id);
+            const seenRanks = players.map((p) => `${p._id}: game ${bestRank(p)}, remembered ${state.ranks.get(p._id) ?? '-'}`);
+            console.log(`Kiaušinių likeris in ${guild.name} (#${channel.name}), ${players.length} players. ${seenRanks.join('; ')}`);
+        }
 
         const started = [];
         const rankUps = [];
@@ -130,6 +139,11 @@ module.exports = (client) => {
             news.push({ lines: [line], image: IMAGES.leader });
         }
 
+        if (news.length) {
+            console.log(
+                `Kiaušinių likeris in ${guild.name}: ${started.length} started, ${rankUps.length} rank-ups, new leader: ${newLeader ? 'yes' : 'no'}`,
+            );
+        }
         for (const { lines, image } of news) {
             const messages = chunks(lines);
             for (const [i, content] of messages.entries()) {
