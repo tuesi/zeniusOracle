@@ -100,7 +100,7 @@ module.exports = (client) => {
             }
         }
 
-        const overtakes = findOvertakes(state, players, firstLook, newLeader);
+        const overtakes = findOvertakes(state, players, firstLook);
 
         // Saved before sending: should sending fail, the news is skipped rather than repeated every minute
         await state.save();
@@ -111,17 +111,15 @@ module.exports = (client) => {
             const lines = started.map((userId) => `🥚 <@${userId}> pradėjo gerti Kiaušinių likerį!`);
             news.push({ lines: [...lines, `Prisijunk ir tu: ${GAME_URL}`], image: IMAGES.started });
         }
-        // Whoever took the lead gets one message for it, naming everyone they passed on the way
-        const leaderPassed = newLeader && overtakes.find((o) => o.userId === newLeader.userId);
-        const others = overtakes.filter((o) => o !== leaderPassed);
+        // Taking the lead keeps its own message; everyone else's passes get one line each
         const mentions = (ids) => listOf(ids.map((id) => `<@${id}>`));
+        const others = overtakes.filter((o) => !(newLeader && o.userId === newLeader.userId));
         if (others.length) {
-            const lines = others.map(({ userId, passed, place }) => `🏁 <@${userId}> aplenkė ${mentions(passed)}! Dabar **${place}** vieta.`);
+            const lines = others.map(({ userId, passed, place }) => `🏁 <@${userId}> aplenkė ${mentions(passed)} ir užėmė **#${place}** vietą!`);
             news.push({ lines, image: IMAGES.overtake });
         }
         if (newLeader) {
-            const passed = [newLeader.previous, ...(leaderPassed?.passed ?? [])].filter(Boolean);
-            const overtook = passed.length ? ` aplenkė ${mentions(passed)} ir` : '';
+            const overtook = newLeader.previous ? ` aplenkė <@${newLeader.previous}> ir` : '';
             const line = `👑 <@${newLeader.userId}>${overtook} dabar pirmauja šio serverio lyderių lentelėje!`;
             news.push({ lines: [line], image: IMAGES.leader });
         }
@@ -144,11 +142,11 @@ module.exports = (client) => {
 
 /**
  * Who passed whom on this server's leaderboard (by total) since the last look: for each player, the ones who
- * were ahead of them then and are behind now. Remembers the order for next time. Overtaking the leader is left
- * to the new-leader message when there is one, and the same two players are announced at most once in
+ * were ahead of them then and are behind now. Remembers the order for next time. The same two players are
+ * announced at most once in
  * OVERTAKE_COOLDOWN_MS, however often they swap.
  */
-function findOvertakes(state, players, firstLook, newLeader) {
+function findOvertakes(state, players, firstLook) {
     const now = Date.now();
     const ranking = players
         .filter((p) => p.total > 0)
@@ -166,7 +164,6 @@ function findOvertakes(state, players, firstLook, newLeader) {
         if (!before.has(userId)) return;
         const passed = ranking.slice(i + 1).filter((other) => {
             if (!before.has(other) || before.get(other) > before.get(userId)) return false;
-            if (newLeader && newLeader.userId === userId && newLeader.previous === other) return false;
             return !state.overtakes.has(pairKey(userId, other));
         });
         if (!passed.length) return;
