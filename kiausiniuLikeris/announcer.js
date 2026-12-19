@@ -2,10 +2,10 @@ const path = require('path');
 const mongoose = require('mongoose');
 const { ChannelType } = require('discord.js');
 const AnnouncerState = require('./stateModel');
-const { bestRank, rankName } = require('./ranks');
+const { bestRank } = require('./ranks');
 
 // Announces Kiaušinių likeris news in each server's #kiausiniu-likeris channel, only about that server's members:
-// who started playing (with a link to the game), new ranks and a new leader of the server's leaderboard.
+// who started playing (with a link to the game), who overtook whom, and a new leader of the server's leaderboard.
 // Reads the game's players straight from its database (read-only). Needs EGGNOG_MONGODB_URI, off without it.
 
 const GAME_URL = 'https://kiausiniulikeris.lt';
@@ -17,11 +17,13 @@ const CHANNEL_PREFIX = 'kiausiniu-likeris';
 const POLL_MS = 60 * 1000;
 /** Two players close at the top could swap the lead every minute: announce a new leader at most this often */
 const LEADER_COOLDOWN_MS = 10 * 60 * 1000;
+/** Two players close together could pass each other every minute: the same two are announced at most this often */
+const OVERTAKE_COOLDOWN_MS = 10 * 60 * 1000;
 const MAX_MESSAGE = 2000;
 
 /** Pictures from the game (eggnog-frontend src/assets/eggnog), one per kind of news */
 const image = (file) => path.join(__dirname, 'images', file);
-const IMAGES = { started: image('drink.webp'), rankUp: image('wow.webp'), leader: image('rank_up.webp') };
+const IMAGES = { started: image('drink.webp'), overtake: image('wow.webp'), leader: image('rank_up.webp') };
 
 /** Members' names show highlighted, but nobody gets pinged */
 const NO_PINGS = { parse: [] };
@@ -78,24 +80,11 @@ module.exports = (client) => {
         const firstLook = !state;
         if (firstLook) state = new AnnouncerState({ guildId: guild.id });
 
+        // Who's new: everyone seen is remembered (with their rank, though new ranks aren't announced: too many)
         const started = [];
-        const rankUps = [];
         for (const p of players) {
-            const rank = bestRank(p);
-            const seen = state.ranks.get(p._id);
-            if (seen === undefined) {
-                if (!firstLook) started.push(p._id);
-                state.ranks.set(p._id, rank);
-            } else if (rank > seen) {
-                rankUps.push({ userId: p._id, rank });
-                state.ranks.set(p._id, rank);
-            } else if (rank < seen) {
-                // The game's best rank never goes down, so a higher remembered one is stale: an older version of
-                // this bot worked ranks out from the total with lower thresholds. Without this, every rank up to
-                // the remembered one would pass without a word.
-                console.log(`Kiaušinių likeris: ${p._id} remembered at rank ${seen}, the game says ${rank}; corrected`);
-                state.ranks.set(p._id, rank);
-            }
+            if (!state.ranks.has(p._id) && !firstLook) started.push(p._id);
+            state.ranks.set(p._id, bestRank(p));
         }
 
         let newLeader;
@@ -111,6 +100,8 @@ module.exports = (client) => {
             }
         }
 
+        const overtakes = findOvertakes(state, players, firstLook, newLeader);
+
         // Saved before sending: should sending fail, the news is skipped rather than repeated every minute
         await state.save();
 
@@ -120,12 +111,17 @@ module.exports = (client) => {
             const lines = started.map((userId) => `🥚 <@${userId}> pradėjo gerti Kiaušinių likerį!`);
             news.push({ lines: [...lines, `Prisijunk ir tu: ${GAME_URL}`], image: IMAGES.started });
         }
-        if (rankUps.length) {
-            const lines = rankUps.map(({ userId, rank }) => `🎖️ <@${userId}> pasiekė rangą **${rankName(rank)}**!`);
-            news.push({ lines, image: IMAGES.rankUp });
+        // Whoever took the lead gets one message for it, naming everyone they passed on the way
+        const leaderPassed = newLeader && overtakes.find((o) => o.userId === newLeader.userId);
+        const others = overtakes.filter((o) => o !== leaderPassed);
+        const mentions = (ids) => listOf(ids.map((id) => `<@${id}>`));
+        if (others.length) {
+            const lines = others.map(({ userId, passed, place }) => `🏁 <@${userId}> aplenkė ${mentions(passed)}! Dabar **${place}** vieta.`);
+            news.push({ lines, image: IMAGES.overtake });
         }
         if (newLeader) {
-            const overtook = newLeader.previous ? ` aplenkė <@${newLeader.previous}> ir` : '';
+            const passed = [newLeader.previous, ...(leaderPassed?.passed ?? [])].filter(Boolean);
+            const overtook = passed.length ? ` aplenkė ${mentions(passed)} ir` : '';
             const line = `👑 <@${newLeader.userId}>${overtook} dabar pirmauja šio serverio lyderių lentelėje!`;
             news.push({ lines: [line], image: IMAGES.leader });
         }
@@ -145,6 +141,50 @@ module.exports = (client) => {
         setInterval(poll, POLL_MS);
     });
 };
+
+/**
+ * Who passed whom on this server's leaderboard (by total) since the last look: for each player, the ones who
+ * were ahead of them then and are behind now. Remembers the order for next time. Overtaking the leader is left
+ * to the new-leader message when there is one, and the same two players are announced at most once in
+ * OVERTAKE_COOLDOWN_MS, however often they swap.
+ */
+function findOvertakes(state, players, firstLook, newLeader) {
+    const now = Date.now();
+    const ranking = players
+        .filter((p) => p.total > 0)
+        .sort((a, b) => b.total - a.total)
+        .map((p) => p._id);
+    const before = new Map((state.order ?? []).map((id, i) => [id, i]));
+    state.order = ranking;
+
+    // Forget pairs whose quiet time is over
+    for (const [pair, at] of state.overtakes) if (now - at.getTime() >= OVERTAKE_COOLDOWN_MS) state.overtakes.delete(pair);
+    if (firstLook) return [];
+
+    const overtakes = [];
+    ranking.forEach((userId, i) => {
+        if (!before.has(userId)) return;
+        const passed = ranking.slice(i + 1).filter((other) => {
+            if (!before.has(other) || before.get(other) > before.get(userId)) return false;
+            if (newLeader && newLeader.userId === userId && newLeader.previous === other) return false;
+            return !state.overtakes.has(pairKey(userId, other));
+        });
+        if (!passed.length) return;
+        for (const other of passed) state.overtakes.set(pairKey(userId, other), new Date(now));
+        overtakes.push({ userId, passed, place: i + 1 });
+    });
+    return overtakes;
+}
+
+/** The same key whichever of the two passed the other */
+function pairKey(a, b) {
+    return a < b ? `${a}_${b}` : `${b}_${a}`;
+}
+
+/** "A", "A ir B", "A, B ir C" */
+function listOf(items) {
+    return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} ir ${items.at(-1)}`;
+}
 
 /** Lines joined into as few messages as fit Discord's length limit */
 function chunks(lines) {
