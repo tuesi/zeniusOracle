@@ -9,6 +9,6 @@ module.exports = {
         // The game removes the player from this list when it ends, so the list
         // must hold this user (a missing id would make it drop someone else).
         const playingUsers = [interaction.user.id];
-        await raskSubineika(interaction, [], playingUsers);
+        await raskSubineika(interaction, [], playingUsers, { standalone: true });
     }
 }

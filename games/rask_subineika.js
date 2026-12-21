@@ -20,7 +20,9 @@ function shuffle(array) {
     return array;
 }
 
-async function raskSubineika(interaction, emojiList, playingUsers) {
+// standalone: true is for /rasksubineika, which gives no lives, so it shows
+// a plain win/lose message instead of the lottery prize text.
+async function raskSubineika(interaction, emojiList, playingUsers, { standalone = false } = {}) {
 
     try {
         const subineika = emoji.getEmoji(interaction, "pirst");
@@ -104,8 +106,10 @@ async function raskSubineika(interaction, emojiList, playingUsers) {
                         .setTitle('Loterėja')
                         .setDescription('Rask subineiką!')
                         .addFields({ name: 'Liko spėjimų', value: `${movesLeft}`, inline: true })
-                        .addFields({ name: 'Rezultatas', value: 'Laimėjai', inline: false })
-                        .addFields({ name: 'Gavai 1 gyvybę', value: 'www.debils.gay', inline: true });
+                        .addFields({ name: 'Rezultatas', value: standalone ? 'Laimėjai! Sugrįžk rytoj' : 'Laimėjai', inline: false });
+                    if (!standalone) {
+                        embed.addFields({ name: 'Gavai 1 gyvybę', value: 'www.debils.gay', inline: true });
+                    }
                     await button.update({ embeds: [embed], components: [row, row2, row3] });
                     gameOutcome = true;
 
@@ -115,7 +119,7 @@ async function raskSubineika(interaction, emojiList, playingUsers) {
                         .setTitle('Loterėja')
                         .setDescription('Rask subineiką!')
                         .addFields({ name: 'Liko spėjimų', value: `${movesLeft}`, inline: true })
-                        .addFields({ name: 'Rezultatas', value: 'Pralaimėjai', inline: false });
+                        .addFields({ name: 'Rezultatas', value: standalone ? 'Pralaimėjai, bandyk rytoj' : 'Pralaimėjai', inline: false });
                     await button.update({ embeds: [embed], components: [row, row2, row3] });
                     gameOutcome = false;
                 }
