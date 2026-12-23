@@ -8,12 +8,11 @@ module.exports = {
         .setDescription("Paprasyk ir tau zenius parodys pasa"),
     async execute(interaction) {
         const ginispasport = emoji.getEmoji(interaction, "ginispassport");
-        let streakText = '';
         if (interaction.guildId) {
             const name = interaction.member?.displayName ?? interaction.user.username;
-            const streak = await recordPassport(interaction.guildId, interaction.user.id, name);
-            streakText = `\nPaso rodymo streakas: ${streak.current}`;
+            await recordPassport(interaction.guildId, interaction.user.id, name);
         }
-        await interaction.reply(`${ginispasport}${streakText}`);
+        // Only the emoji, so Discord shows it big
+        await interaction.reply(`${ginispasport}`);
     }
 }
