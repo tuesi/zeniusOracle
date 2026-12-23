@@ -1,11 +1,7 @@
 const { SlashCommandBuilder } = require("@discordjs/builders");
 const { raskSubineika } = require('../games/rask_subineika');
 const SubineikaPlayModel = require('../models/subineikaPlayModel');
-
-function todayInLithuania() {
-    // sv-SE formats dates as YYYY-MM-DD
-    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vilnius' }).format(new Date());
-}
+const { todayInLithuania } = require('../utils/lithuaniaDay');
 
 /**
  * Records that the user plays today. Returns false if they already played today.
