@@ -1,5 +1,6 @@
-const { SlashCommandBuilder, EmbedBuilder } = require("@discordjs/builders");
+const { SlashCommandBuilder } = require("@discordjs/builders");
 const { bestStreaks } = require('../utils/passportStreaks');
+const { replyTopList } = require('../utils/topList');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -15,24 +16,7 @@ module.exports = {
             await interaction.reply('Dar niekas nerodė paso. Naudok /zeniauparodykpasa!');
             return;
         }
-        // Current server names; people who left keep the name saved last time
-        const members = await interaction.guild.members
-            .fetch({ user: streaks.map(s => s.userId) })
-            .catch(() => null);
-        const lines = streaks.map((s, i) => {
-            const name = members?.get(s.userId)?.displayName ?? (s.name || 'Nežinomas');
-            return `${i + 1}. ${name} - ${s.best}`;
-        });
-        // An embed field holds at most 1024 characters
-        let list = '';
-        for (const line of lines) {
-            if (list.length + line.length + 9 > 1024) break;
-            list += line + '\n';
-        }
-        const embed = new EmbedBuilder()
-            .setColor(0x00FF00)
-            .setTitle('Visų laikų geriausi pasų rodymo streakai')
-            .addFields({ name: 'TOP', value: '```' + list + '```' });
-        await interaction.reply({ embeds: [embed] });
+        await replyTopList(interaction, 'Visų laikų geriausi pasų rodymo streakai',
+            streaks.map(s => ({ userId: s.userId, name: s.name, value: s.best })));
     }
 }

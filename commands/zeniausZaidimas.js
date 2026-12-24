@@ -2,6 +2,7 @@ const { SlashCommandBuilder } = require("@discordjs/builders");
 const { raskSubineika } = require('../games/rask_subineika');
 const SubineikaPlayModel = require('../models/subineikaPlayModel');
 const { todayInLithuania } = require('../utils/lithuaniaDay');
+const SubineikaFoundModel = require('../models/subineikaFoundModel');
 
 /**
  * Records that the user plays today. Returns false if they already played today.
@@ -38,6 +39,16 @@ module.exports = {
         // The game removes the player from this list when it ends, so the list
         // must hold this user (a missing id would make it drop someone else).
         const playingUsers = [interaction.user.id];
-        await raskSubineika(interaction, [], playingUsers, { standalone: true });
+        const won = await raskSubineika(interaction, [], playingUsers, { standalone: true });
+        if (won === true && interaction.guildId) {
+            await SubineikaFoundModel.updateOne(
+                { guildId: interaction.guildId, userId: interaction.user.id },
+                {
+                    $inc: { found: 1 },
+                    $set: { name: interaction.member?.displayName ?? interaction.user.username },
+                },
+                { upsert: true }
+            );
+        }
     }
 }
