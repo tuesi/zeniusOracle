@@ -22,11 +22,12 @@ function dayNumber(day) {
 }
 
 /**
- * The server's word for a day. No word repeats until all were used. The order depends
+ * The word for a day, the same on all servers. No word repeats until all were used. The order depends
  * on the bot's secret key, because the word list itself is public on GitHub.
+ * (group: only for old games, from when each server had its own word)
  */
-function wordFor(guildId, day) {
-    const order = word => crypto.createHmac('sha256', process.env.DISCORD_KEY).update(`${guildId}:${word}`).digest('hex');
+function wordFor(day, group = 'all') {
+    const order = word => crypto.createHmac('sha256', process.env.DISCORD_KEY).update(`${group}:${word}`).digest('hex');
     const sorted = answers.map(word => [order(word), word]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
     const n = sorted.length;
     return sorted[((dayNumber(day) % n) + n) % n][1];

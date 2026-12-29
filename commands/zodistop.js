@@ -12,7 +12,10 @@ module.exports = {
             await interaction.reply({ content: 'Sita komanda veikia tik serveryje!', ephemeral: true });
             return;
         }
-        const docs = await ZodisModel.find({ guildId: interaction.guildId, played: { $gt: 0 } }).lean();
+        const players = await ZodisModel.find({ played: { $gt: 0 } }).lean();
+        // Games count on all servers, but each server's list shows only its own members
+        const members = await interaction.guild.members.fetch({ user: players.map(p => p.userId) });
+        const docs = players.filter(p => members.has(p.userId));
         if (docs.length === 0) {
             await interaction.reply('Dar niekas nebaigė žodžio. Naudok /zodis!');
             return;

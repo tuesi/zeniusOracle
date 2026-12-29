@@ -34,13 +34,14 @@ module.exports = {
         if (!guildId) return tell('Sita komanda veikia tik serveryje!');
 
         const today = todayInLithuania();
-        const answer = wordFor(guildId, today);
-        const doc = await ZodisModel.findOne({ guildId, userId: user.id }).lean();
+        const doc = await ZodisModel.findOne({ userId: user.id }).lean();
+        const answer = doc?.day === today ? doc.answer : wordFor(today);
         const before = doc?.day === today ? doc.guesses : [];
         const text = interaction.options.getString('spejimas');
 
         if (!text || isOver(before, answer)) {
-            const yesterday = dayNumber(today) > 1 ? `\nVakar žodis buvo **${wordFor(guildId, dayBefore(today)).toUpperCase()}**.` : '';
+            const yesterdays = doc?.day === dayBefore(today) ? doc.answer : wordFor(dayBefore(today));
+            const yesterday = dayNumber(today) > 1 ? `\nVakar žodis buvo **${yesterdays.toUpperCase()}**.` : '';
             return tell(privateBoard(before, answer) + yesterday);
         }
 
@@ -51,10 +52,10 @@ module.exports = {
         const guesses = [...before, words[0]];
         const won = words[0] === answer;
         const name = interaction.member?.displayName ?? user.username;
-        const set = { name, day: today, guesses };
+        const set = { name, day: today, answer, guesses };
         const inc = { played: 0, totalGuesses: 0 };
         // A game left unfinished on an earlier day counts as not solved
-        if (doc && doc.day !== today && !isOver(doc.guesses, wordFor(guildId, doc.day))) {
+        if (doc && doc.day !== today && !isOver(doc.guesses, doc.answer)) {
             inc.played += 1;
             inc.totalGuesses += MAX_GUESSES + 1;
         }
@@ -67,7 +68,7 @@ module.exports = {
 
         // Only if no other guess was saved in the meantime
         const saved = await ZodisModel.updateOne(
-            { guildId, userId: user.id, ...(doc && { day: doc.day, guesses: doc.guesses }) },
+            { userId: user.id, ...(doc && { day: doc.day, guesses: doc.guesses }) },
             doc ? { $set: set, $inc: inc } : { $setOnInsert: { ...set, ...inc } },
             { upsert: !doc }
         ).catch(e => {
