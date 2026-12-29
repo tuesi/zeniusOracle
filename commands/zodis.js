@@ -81,10 +81,13 @@ module.exports = {
         await tell(privateBoard(guesses, answer));
         if (isOver(guesses, answer)) {
             const grid = guesses.map(g => squares(g, answer).join('')).join('\n');
-            await interaction.followUp({
+            const result = {
                 content: `**Žodis #${dayNumber(today)}**: <@${user.id}> ${won ? guesses.length : 'X'}/${MAX_GUESSES}\n${grid}`,
                 allowedMentions: { parse: [] }
-            });
+            };
+            // A follow-up would show the player a preview of their private guesses above the result,
+            // so it is only used where the bot may not write in the channel
+            await interaction.channel.send(result).catch(() => interaction.followUp(result));
         }
     }
 }
