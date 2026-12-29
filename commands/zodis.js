@@ -1,17 +1,18 @@
 const { SlashCommandBuilder } = require("@discordjs/builders");
 const ZodisModel = require('../models/zodisModel');
-const { MAX_GUESSES, dayNumber, wordFor, findWords, squares } = require('../games/zodis');
+const { MAX_GUESSES, dayNumber, wordFor, findWord, plain, squares } = require('../games/zodis');
 const { todayInLithuania, dayBefore } = require('../utils/lithuaniaDay');
 
 const isOver = (guesses, answer) => guesses.includes(answer) || guesses.length >= MAX_GUESSES;
 
-/** What only the player sees: their guesses with letters */
-function privateBoard(guesses, answer) {
+/** What only the player sees: their guesses with letters. word: the answer with its Lithuanian letters */
+function privateBoard(guesses, word) {
+    const answer = plain(word);
     const lines = guesses.map(g => `${squares(g, answer).join('')} \`${[...g.toUpperCase()].join(' ')}\``);
     if (guesses.includes(answer)) {
-        lines.push('Atspėjai! Sugrįžk rytoj.');
+        lines.push(`Atspėjai, tai **${word.toUpperCase()}**! Sugrįžk rytoj.`);
     } else if (guesses.length >= MAX_GUESSES) {
-        lines.push(`Neatspėjai, žodis buvo **${answer.toUpperCase()}**. Bandyk rytoj!`);
+        lines.push(`Neatspėjai, žodis buvo **${word.toUpperCase()}**. Bandyk rytoj!`);
     } else {
         const wrong = [...new Set(guesses.join(''))].filter(l => !answer.includes(l)).sort((a, b) => a.localeCompare(b, 'lt'));
         if (wrong.length) lines.push(`Šių raidžių nėra: ${wrong.join(' ').toUpperCase()}`);
@@ -26,7 +27,7 @@ module.exports = {
         .setDescription("Atspėk dienos žodį iš 5 raidžių per 6 spėjimus")
         .addStringOption(option =>
             option.setName("spejimas")
-                .setDescription("Žodis iš 5 raidžių")
+                .setDescription("Žodis iš 5 raidžių, be lietuviškų raidžių (š = s)")
                 .setRequired(false)),
     async execute(interaction) {
         const { guildId, user } = interaction;
@@ -35,27 +36,27 @@ module.exports = {
 
         const today = todayInLithuania();
         const doc = await ZodisModel.findOne({ userId: user.id }).lean();
-        const answer = doc?.day === today ? doc.answer : wordFor(today);
-        const before = doc?.day === today ? doc.guesses : [];
+        const word = doc?.day === today ? doc.answer : wordFor(today);
+        const answer = plain(word);
+        const before = doc?.day === today ? doc.guesses.map(plain) : [];
         const text = interaction.options.getString('spejimas');
 
         if (!text || isOver(before, answer)) {
             const yesterdays = doc?.day === dayBefore(today) ? doc.answer : wordFor(dayBefore(today));
             const yesterday = dayNumber(today) > 1 ? `\nVakar žodis buvo **${yesterdays.toUpperCase()}**.` : '';
-            return tell(privateBoard(before, answer) + yesterday);
+            return tell(privateBoard(before, word) + yesterday);
         }
 
-        const words = findWords(text);
-        if (words.length === 0) return tell('Tokio 5 raidžių žodžio nežinau, spėjimas neskaičiuojamas.');
-        if (words.length > 1) return tell(`Parašyk su lietuviškomis raidėmis, kurį turi omeny: ${words.join(', ')}?`);
+        const guess = findWord(text);
+        if (!guess) return tell('Tokio 5 raidžių žodžio nežinau, spėjimas neskaičiuojamas.');
 
-        const guesses = [...before, words[0]];
-        const won = words[0] === answer;
+        const guesses = [...before, guess];
+        const won = guess === answer;
         const name = interaction.member?.displayName ?? user.username;
-        const set = { name, day: today, answer, guesses };
+        const set = { name, day: today, answer: word, guesses };
         const inc = { played: 0, totalGuesses: 0 };
         // A game left unfinished on an earlier day counts as not solved
-        if (doc && doc.day !== today && !isOver(doc.guesses, doc.answer)) {
+        if (doc && doc.day !== today && !isOver(doc.guesses.map(plain), plain(doc.answer))) {
             inc.played += 1;
             inc.totalGuesses += MAX_GUESSES + 1;
         }
@@ -79,7 +80,7 @@ module.exports = {
             return tell('Per greitai! Pabandyk dar kartą.');
         }
 
-        await tell(privateBoard(guesses, answer));
+        await tell(privateBoard(guesses, word));
         if (isOver(guesses, answer)) {
             const grid = guesses.map(g => squares(g, answer).join('')).join('\n');
             const result = {
