@@ -1,0 +1,90 @@
+const { SlashCommandBuilder } = require("@discordjs/builders");
+const ZodisModel = require('../models/zodisModel');
+const { MAX_GUESSES, dayNumber, wordFor, findWords, squares } = require('../games/zodis');
+const { todayInLithuania, dayBefore } = require('../utils/lithuaniaDay');
+
+const isOver = (guesses, answer) => guesses.includes(answer) || guesses.length >= MAX_GUESSES;
+
+/** What only the player sees: their guesses with letters */
+function privateBoard(guesses, answer) {
+    const lines = guesses.map(g => `${squares(g, answer).join('')} \`${[...g.toUpperCase()].join(' ')}\``);
+    if (guesses.includes(answer)) {
+        lines.push('Atspėjai! Sugrįžk rytoj.');
+    } else if (guesses.length >= MAX_GUESSES) {
+        lines.push(`Neatspėjai, žodis buvo **${answer.toUpperCase()}**. Bandyk rytoj!`);
+    } else {
+        const wrong = [...new Set(guesses.join(''))].filter(l => !answer.includes(l)).sort((a, b) => a.localeCompare(b, 'lt'));
+        if (wrong.length) lines.push(`Šių raidžių nėra: ${wrong.join(' ').toUpperCase()}`);
+        lines.push(`Liko spėjimų: ${MAX_GUESSES - guesses.length}. Spėk su \`/zodis spejimas:\``);
+    }
+    return lines.join('\n');
+}
+
+module.exports = {
+    data: new SlashCommandBuilder()
+        .setName("zodis")
+        .setDescription("Atspėk dienos žodį iš 5 raidžių per 6 spėjimus")
+        .addStringOption(option =>
+            option.setName("spejimas")
+                .setDescription("Žodis iš 5 raidžių")
+                .setRequired(false)),
+    async execute(interaction) {
+        const { guildId, user } = interaction;
+        const tell = content => interaction.reply({ content, ephemeral: true });
+        if (!guildId) return tell('Sita komanda veikia tik serveryje!');
+
+        const today = todayInLithuania();
+        const answer = wordFor(guildId, today);
+        const doc = await ZodisModel.findOne({ guildId, userId: user.id }).lean();
+        const before = doc?.day === today ? doc.guesses : [];
+        const text = interaction.options.getString('spejimas');
+
+        if (!text || isOver(before, answer)) {
+            const yesterday = dayNumber(today) > 1 ? `\nVakar žodis buvo **${wordFor(guildId, dayBefore(today)).toUpperCase()}**.` : '';
+            return tell(privateBoard(before, answer) + yesterday);
+        }
+
+        const words = findWords(text);
+        if (words.length === 0) return tell('Tokio 5 raidžių žodžio nežinau, spėjimas neskaičiuojamas.');
+        if (words.length > 1) return tell(`Parašyk su lietuviškomis raidėmis, kurį turi omeny: ${words.join(', ')}?`);
+
+        const guesses = [...before, words[0]];
+        const won = words[0] === answer;
+        const name = interaction.member?.displayName ?? user.username;
+        const set = { name, day: today, guesses };
+        const inc = { played: 0, totalGuesses: 0 };
+        // A game left unfinished on an earlier day counts as not solved
+        if (doc && doc.day !== today && !isOver(doc.guesses, wordFor(guildId, doc.day))) {
+            inc.played += 1;
+            inc.totalGuesses += MAX_GUESSES + 1;
+        }
+        if (isOver(guesses, answer)) {
+            inc.played += 1;
+            inc.totalGuesses += won ? guesses.length : MAX_GUESSES + 1;
+            set.streak = !won ? 0 : doc?.lastWin === dayBefore(today) ? doc.streak + 1 : 1;
+            if (won) set.lastWin = today;
+        }
+
+        // Only if no other guess was saved in the meantime
+        const saved = await ZodisModel.updateOne(
+            { guildId, userId: user.id, ...(doc && { day: doc.day, guesses: doc.guesses }) },
+            doc ? { $set: set, $inc: inc } : { $setOnInsert: { ...set, ...inc } },
+            { upsert: !doc }
+        ).catch(e => {
+            if (e.code === 11000) return null; // a parallel first guess already created it
+            throw e;
+        });
+        if (!saved || (saved.matchedCount === 0 && !saved.upsertedCount) || (!doc && !saved.upsertedCount)) {
+            return tell('Per greitai! Pabandyk dar kartą.');
+        }
+
+        await tell(privateBoard(guesses, answer));
+        if (isOver(guesses, answer)) {
+            const grid = guesses.map(g => squares(g, answer).join('')).join('\n');
+            await interaction.followUp({
+                content: `**Žodis #${dayNumber(today)}**: <@${user.id}> ${won ? guesses.length : 'X'}/${MAX_GUESSES}\n${grid}`,
+                allowedMentions: { parse: [] }
+            });
+        }
+    }
+}
