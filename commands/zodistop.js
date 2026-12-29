@@ -26,7 +26,7 @@ module.exports = {
         const rows = docs
             .map(d => ({ ...d, streak: alive.includes(d.lastWin) ? d.streak : 0, average: d.totalGuesses / d.played }))
             .sort((a, b) => b.streak - a.streak || a.average - b.average);
-        await replyTopList(interaction, 'Žodžio lyderiai',
+        await replyTopList(interaction, '/zodis top žaidėjai',
             rows.map(r => ({
                 userId: r.userId,
                 name: r.name,
