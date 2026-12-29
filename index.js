@@ -4,6 +4,7 @@ const { Routes } = require('discord-api-types/v9');
 const { REST } = require('@discordjs/rest');
 const mongoose = require('mongoose');
 const loadData = require('./mongodb/loadData');
+const moveZodis = require('./mongodb/moveZodis');
 const fs = require('fs');
 const cors = require('cors');
 const express = require("express");
@@ -27,6 +28,7 @@ mongoose.connect(process.env.MONGOOSE);
 
 mongoose.connection.on('connected', () => {
     console.log('Mongoose is connected');
+    moveZodis().catch(e => console.log('Moving zodis games failed:', e.message));
 });
 
 pabuciuokStatus = false;
