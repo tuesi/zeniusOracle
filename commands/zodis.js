@@ -14,8 +14,10 @@ function privateBoard(guesses, word) {
     } else if (guesses.length >= MAX_GUESSES) {
         lines.push(`Neatspėjai, žodis buvo **${word.toUpperCase()}**. Bandyk rytoj!`);
     } else {
-        const wrong = [...new Set(guesses.join(''))].filter(l => !answer.includes(l)).sort((a, b) => a.localeCompare(b, 'lt'));
-        if (wrong.length) lines.push(`Šių raidžių nėra: ${wrong.join(' ').toUpperCase()}`);
+        const letters = [...new Set(guesses.join(''))].sort();
+        const list = found => letters.filter(l => answer.includes(l) === found).join(' ').toUpperCase();
+        if (list(true)) lines.push(`✅ Yra: ${list(true)}`);
+        if (list(false)) lines.push(`❌ Nėra: ${list(false)}`);
         lines.push(`Liko spėjimų: ${MAX_GUESSES - guesses.length}. Spėk su \`/zodis spejimas:\``);
     }
     return lines.join('\n');
