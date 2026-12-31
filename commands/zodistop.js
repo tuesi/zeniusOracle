@@ -1,7 +1,10 @@
-const { SlashCommandBuilder } = require("@discordjs/builders");
+const { SlashCommandBuilder, EmbedBuilder } = require("@discordjs/builders");
+const { escapeMarkdown } = require("discord.js");
 const ZodisModel = require('../models/zodisModel');
 const { todayInLithuania, dayBefore } = require('../utils/lithuaniaDay');
-const { replyTopList } = require('../utils/topList');
+
+const MEDALS = ['🥇', '🥈', '🥉'];
+const MAX_PLAYERS = 20;
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -26,11 +29,15 @@ module.exports = {
         const rows = docs
             .map(d => ({ ...d, streak: alive.includes(d.lastWin) ? d.streak : 0, average: d.totalGuesses / d.played }))
             .sort((a, b) => b.streak - a.streak || a.average - b.average);
-        await replyTopList(interaction, '/zodis top žaidėjai',
-            rows.map(r => ({
-                userId: r.userId,
-                name: r.name,
-                value: `streakas ${r.streak}, vid. ${r.average.toFixed(1).replace('.', ',')} spėj.`
-            })));
+        const list = rows.slice(0, MAX_PLAYERS).map((r, i) => {
+            const name = escapeMarkdown(members.get(r.userId).displayName);
+            return `${MEDALS[i] ?? `**${i + 1}.**`} **${name}**\n🔥 ${r.streak}  ·  🎯 ${r.average.toFixed(1).replace('.', ',')}`;
+        });
+        const embed = new EmbedBuilder()
+            .setColor(0x00FF00)
+            .setTitle('/zodis top žaidėjai')
+            .setDescription(list.join('\n\n'))
+            .setFooter({ text: '🔥 atspėta dienų iš eilės  ·  🎯 vidutiniškai spėjimų' });
+        await interaction.reply({ embeds: [embed] });
     }
 }
